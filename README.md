@@ -59,7 +59,8 @@ What is known to work:
 | Multi-line text boxes (`<textarea>`) | CAPITALS | Automated test |
 | Simple rich-text boxes | CAPITALS, bold, bigger letters | Automated test |
 | Editors built on Quill | CAPITALS, bold | Automated test against Quill 2 |
-| Slack, Notion, Google Chat and others | Not tried yet. CAPITALS is the mode most likely to work | |
+| Google Chat in its own tab (`chat.google.com`) | CAPITALS, then bold | Tried by hand |
+| Slack, Notion and others | Not tried yet. CAPITALS is the mode most likely to work | |
 | Google Docs | Does not work. Docs draws its own text instead of using the page, so there is nothing to retype or resize | |
 | Single-line inputs | Never touched, on purpose: they hold passwords, usernames and codes | Automated test |
 
