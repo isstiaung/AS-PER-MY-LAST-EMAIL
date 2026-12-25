@@ -10,7 +10,7 @@ const HIGHPASS = 120;     // Hz, cuts hum and desk rumble
 const IDLE_MS = 60_000;   // release the mic this long after the last keystroke
 
 // ---- what has been learned about this machine --------------------------
-const FORMAT = 2; // of the saved levels. Older ones were read from single blocks of audio and are dropped
+const FORMAT = 3; // of the saved levels. Older ones are dropped: 1 was read from single blocks of audio, 2 let "normal" sink and keys drift far apart
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('apmle') || localStorage.getItem('eq')) || {}; } catch {} // 'eq': the key's first name
 const scorer = createScorer(saved.v === FORMAT ? saved : {}); // what a normal keystroke is, and each key's own level

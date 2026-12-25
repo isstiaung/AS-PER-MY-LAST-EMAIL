@@ -18,13 +18,13 @@ globalThis.__apmle = true;
 // A score is how far above your normal keystroke a hit was, counted in units of
 // your own usual keystroke-to-keystroke variation. 0 is a typical key press.
 const CFG = {
-  dead: 1.8,    // a word whose hardest hit scores up to this stays at the normal size
-  step: 1.2,    // every this much above `dead` moves the word up one size
+  dead: 3.3,    // a word whose hardest hit scores up to this stays at the normal size (LEARN in score.js is the same number)
+  step: 1.3,    // every this much above `dead` moves the word up one size
   sizes: [1.5, 2.25, 3.4, 5], // the sizes, as multiples of the normal text size
   bold: 2,      // the first size that is also bold
   red: 3,       // the first size that is also red
-  shake: 4,     // score of a single hit that shakes the box you are typing in
-  shout: 3,     // caps and bold modes: score of a hit that puts its word in capitals
+  shake: 5.9,   // score of a single hit that shakes the box you are typing in (where red starts)
+  shout: 4,     // caps and bold modes: score of a hit that puts its word in capitals
 };
 const MARK = 'data-apmle';
 const HOST = location.hostname;
@@ -54,6 +54,7 @@ function ask(key, done) {
 
 // ---- loudness → letter -------------------------------------------------
 const RAGE = 'rgb(217, 43, 28)';
+const RAGE_HEX = '#d92b1c'; // the same red, as Chrome writes it in a <font> tag
 
 function paint(el, score) {
   const root = el.closest('[contenteditable="true"]');
@@ -92,6 +93,56 @@ function shake(target, over) {
   target.animate(frames, { duration: 320 });
 }
 
+// ---- the look of deleted text must not come back -------------------------
+// When big, bold or red text is deleted, or typed over, Chrome remembers how it
+// looked and wraps the next character typed in that look again: <font color>,
+// <span style="font-size">, <b>. Everything typed after it, on every later
+// line, would then be big and red without a single hard hit. Those wrappers are
+// brand new, so they hold nothing but the character just typed. Take off the
+// ones that repeat this extension's formatting; anything else is the writer's.
+function shed(node, at) {
+  const root = node.parentElement && node.parentElement.closest('[contenteditable="true"]');
+  if (!root) return;
+  const fresh = [];
+  for (let up = node.parentElement; up && up !== root && !up.hasAttribute(MARK); up = up.parentElement) {
+    if (up.textContent.length !== 1 || getComputedStyle(up).display !== 'inline') break;
+    fresh.push(up);
+  }
+  if (!fresh.length) return;
+  const base = parseFloat(getComputedStyle(root).fontSize) || 13;
+  const sizeOf = (el) => {
+    const px = /px$/.test(el.style.fontSize) ? parseFloat(el.style.fontSize) : NaN;
+    return CFG.sizes.findIndex((x) => Math.abs(px - base * x) < 0.06) + 1; // 0: not one of ours
+  };
+  const red = (el) => el.style.color === RAGE || (el.getAttribute('color') || '').toLowerCase() === RAGE_HEX;
+  const biggest = Math.max(...fresh.map(sizeOf));
+  const wasRed = fresh.some(red);
+  if (!biggest && !wasRed) return; // nothing of ours in there
+  const wasBold = wasRed || biggest >= CFG.bold;
+  for (const el of fresh) {
+    if (red(el)) { el.style.color = ''; el.removeAttribute('color'); }
+    if (sizeOf(el)) el.style.fontSize = '';
+    if (wasBold && /^(bold|[6-9]00)$/.test(el.style.fontWeight)) el.style.fontWeight = '';
+    if (!el.getAttribute('style')) el.removeAttribute('style');
+    const bare = !el.attributes.length && /^(SPAN|FONT)$/.test(el.tagName);
+    if (bare || (wasBold && /^(B|STRONG)$/.test(el.tagName))) el.replaceWith(...el.childNodes);
+  }
+  getSelection().collapse(node, at);
+}
+
+// Enter at the end of a big word starts the new line inside a copy of that
+// letter's span. While it is empty it only makes the blank line tall.
+function plainNewLine() {
+  const sel = getSelection();
+  const at = sel.focusNode;
+  const el = at && sel.isCollapsed && (at.nodeType === Node.ELEMENT_NODE ? at : at.parentElement).closest(`[${MARK}]`);
+  if (!el || el.textContent) return;
+  const line = el.parentNode;
+  const index = [...line.childNodes].indexOf(el);
+  el.replaceWith(...el.childNodes);
+  sel.collapse(line, index);
+}
+
 // ---- give the letter that was just typed its own span ------------------
 // Rule kept throughout: one of our spans holds exactly one character.
 function isolate(ch) {
@@ -105,6 +156,7 @@ function isolate(ch) {
   const got = node.data[at - 1];
   if (got !== ch && !(space && /\s/.test(got))) return null;
 
+  shed(node, at);
   const parent = node.parentNode;
   const mine = parent.nodeType === Node.ELEMENT_NODE && parent.hasAttribute(MARK);
   if (space && !mine) return null; // a space in plain text needs nothing
@@ -355,9 +407,10 @@ addEventListener('input', (e) => {
   const typed = e.inputType === 'insertText' && !e.isComposing && !!e.data && e.data.length === 1;
   if (e.inputType === 'deleteContentBackward') shoutDelete();
   else if (!typed) endWords();
+  const m = mode();
+  if (m === 'size' && e.inputType === 'insertParagraph' && e.target.isContentEditable) plainNewLine();
   if (!key || !typed) return;
 
-  const m = mode();
   if (m === 'size') {
     if (e.target.isContentEditable) sizeInput(e, key);
     return;
