@@ -1,0 +1,179 @@
+// End-to-end check. Loads the extension in headless Chromium, plays a synthetic
+// recording of key clicks into a fake microphone, types into an editable test
+// page, and checks what the extension did to the text.
+//
+// The recording is a quiet room with a click every 125 ms. For 9 seconds the
+// clicks are at a normal level, then for 3 seconds they are much louder, and it
+// repeats. So words typed during a loud stretch must come out big, and the rest
+// must stay plain text.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const tmp = await mkdtemp(path.join(tmpdir(), 'apmle-'));
+const BASE_PX = 13; // the test page's text size
+
+// ---- the fake microphone ------------------------------------------------
+function clicksWav() {
+  const rate = 48000, seconds = 12, n = rate * seconds;
+  let seed = 7;
+  const rand = () => { // small deterministic generator, 0..1
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; i++) x[i] = (rand() + rand() + rand() - 1.5) * 0.0005; // room noise
+  for (let c = 0; c < n; c += rate / 8) {
+    const loud = c / rate >= 9;
+    const amp = 3 * 10 ** ((-36 + (rand() * 4 - 2) + (loud ? 13 : 0)) / 20);
+    for (let i = 0; i < rate * 0.006 && c + i < n; i++) {
+      x[c + i] += amp * (rand() * 2 - 1) * Math.exp(-i / (rate * 0.0015));
+    }
+  }
+  const wav = Buffer.alloc(44 + n * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(Math.max(-1, Math.min(1, x[i])) * 32767), 44 + i * 2);
+  return wav;
+}
+
+// ---- set-up -------------------------------------------------------------
+// A copy of the extension that is also allowed to run on the local test page.
+const ext = path.join(tmp, 'extension');
+await cp(path.join(root, 'extension'), ext, { recursive: true });
+const manifest = JSON.parse(await readFile(path.join(ext, 'manifest.json'), 'utf8'));
+manifest.content_scripts[0].matches.push('http://localhost/*');
+await writeFile(path.join(ext, 'manifest.json'), JSON.stringify(manifest));
+await writeFile(path.join(tmp, 'clicks.wav'), clicksWav());
+
+const PAGE = `<!doctype html><meta charset="utf-8"><title>test</title>
+<div id="ed" contenteditable="true" role="textbox" style="font:${BASE_PX}px Arial;padding:20px;min-height:200px;width:700px"><div><br></div></div>`;
+const server = createServer((req, res) => {
+  res.writeHead(req.url === '/' ? 200 : 404, { 'content-type': 'text/html' });
+  res.end(req.url === '/' ? PAGE : '');
+});
+await new Promise((done) => server.listen(0, 'localhost', done));
+
+const context = await chromium.launchPersistentContext(path.join(tmp, 'profile'), {
+  channel: 'chromium',
+  headless: true,
+  args: [
+    `--disable-extensions-except=${ext}`,
+    `--load-extension=${ext}`,
+    '--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream',
+    `--use-file-for-fake-audio-capture=${path.join(tmp, 'clicks.wav')}`,
+  ],
+});
+
+const report = () => page.evaluate((base) => {
+  const ed = document.getElementById('ed');
+  const spans = [...ed.querySelectorAll('span[data-eq]')];
+  const words = [];
+  let run = null;
+  for (const s of spans) {
+    if (run && run.at(-1).nextSibling === s) run.push(s); else words.push(run = [s]);
+  }
+  return {
+    text: ed.innerText,
+    nbsp: (ed.innerHTML.match(/&nbsp;/g) || []).length,
+    letters: ed.innerText.replace(/\s/g, '').length,
+    spans: spans.length,
+    notOneLetter: spans.filter((s) => s.textContent.length !== 1).length,
+    nested: ed.querySelectorAll('span[data-eq] span[data-eq]').length,
+    unsized: spans.filter((s) => !s.style.fontSize).length,
+    belowBase: spans.filter((s) => parseFloat(s.style.fontSize) < base).length,
+    words: words.map((w) => ({
+      text: w.map((s) => s.textContent).join(''),
+      sizes: [...new Set(w.map((s) => s.style.fontSize))],
+    })),
+  };
+}, BASE_PX);
+
+let page;
+try {
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+
+  // 1. Installing opens the microphone page; allowing the mic turns the extension on.
+  const mic = context.pages().find((p) => p.url().endsWith('mic.html')) || await context.waitForEvent('page');
+  await mic.waitForLoadState();
+  await mic.click('#go');
+  await mic.waitForFunction(() => document.getElementById('msg').textContent !== '');
+  assert.match(await mic.textContent('#msg'), /^It is on/, 'the microphone page reports success');
+  assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get('on')), { on: true });
+
+  // 2. Type for long enough to cross two loud stretches of the recording.
+  page = await context.newPage();
+  await page.goto(`http://localhost:${server.address().port}/`);
+  await page.click('#ed');
+  const typed = 'this is typed at an even pace so that some of these words land in the loud part and most do not land there';
+  for (const ch of typed) {
+    await page.keyboard.press(ch === ' ' ? 'Space' : ch);
+    await page.waitForTimeout(250);
+  }
+  await page.keyboard.press('ArrowRight'); // moving the caret ends the last word
+  await page.waitForTimeout(400);
+  assert.equal(await worker.evaluate(() => chrome.offscreen.hasDocument()), true, 'the listener is running');
+
+  let r = await report();
+  console.log('big words:', r.words.map((w) => `${w.text} @ ${w.sizes.join('/')}`).join(', ') || 'none');
+  assert.equal(r.text, typed, 'the text is exactly what was typed');
+  assert.equal(r.nbsp, 0, 'spaces are ordinary spaces');
+  assert.equal(r.notOneLetter, 0, 'each marked span holds one letter');
+  assert.equal(r.nested, 0, 'marked spans are never nested');
+  assert.equal(r.unsized, 0, 'no leftover unstyled spans once a word has ended');
+  assert.equal(r.belowBase, 0, 'nothing is smaller than the normal text size');
+  assert.ok(r.words.length >= 1, 'at least one word was typed in a loud stretch and came out big');
+  assert.ok(r.words.every((w) => w.sizes.length === 1), 'every letter of a big word has the same size');
+  assert.ok(r.spans < r.letters * 0.6, `most letters stay plain text (${r.spans} of ${r.letters} were sized)`);
+
+  // 3. Editing: new line, delete and retype, then type in the middle of a word.
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('new line', { delay: 120 });
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('ne', { delay: 120 });
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('X', { delay: 120 });
+  await page.keyboard.press('End');
+  await page.waitForTimeout(400);
+  r = await report();
+  assert.equal(r.text, `${typed}\nnew Xline`, 'editing keeps the text and the caret in the right place');
+  assert.equal(r.notOneLetter + r.nested + r.unsized + r.belowBase + r.nbsp, 0, 'the markup is still clean after editing');
+
+  // 4. Switched off: the mic is released, and typing right after a big letter stays normal.
+  await worker.evaluate(() => chrome.storage.local.set({ on: false }));
+  await page.waitForTimeout(300);
+  assert.equal(await worker.evaluate(() => chrome.offscreen.hasDocument()), false, 'turning it off closes the listener');
+  const before = r.spans;
+  await page.evaluate(() => {
+    const z = document.createElement('span');
+    z.setAttribute('data-eq', '');
+    z.style.fontSize = '65px';
+    z.id = 'z';
+    z.textContent = 'Z';
+    document.getElementById('ed').lastElementChild.append(z);
+    getSelection().collapse(z.firstChild, 1);
+  });
+  await page.keyboard.type('ab c', { delay: 80 });
+  await page.waitForTimeout(200);
+  r = await report();
+  assert.ok(r.text.endsWith('Zab c'), 'typing still works when off');
+  assert.equal(await page.textContent('#z'), 'Z', 'text typed after a big letter does not join it');
+  assert.equal(r.spans, before + 1, 'nothing new is sized while off');
+
+  console.log('ok');
+} finally {
+  await context.close();
+  server.close();
+  await rm(tmp, { recursive: true, force: true });
+}

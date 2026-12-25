@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>AS PER MY LAST EMAIL</title>
+<link rel="icon" href="icons/on-32.png">
+<style>
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 20px;
+    background: #f4f1ea; color: #161616; text-align: center;
+    font: 17px/1.5 system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  }
+  img { justify-self: center; }
+  h1 { margin: 0; font-size: 64px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; color: #d92b1c; }
+  h1 small { font-size: 17px; font-weight: 400; letter-spacing: 0; color: #161616; }
+  p { margin: 0 auto; max-width: 34em; }
+  button {
+    justify-self: center; padding: 12px 22px; border: 0; border-radius: 8px;
+    background: #d92b1c; color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  button:focus-visible { outline: 3px solid #161616; outline-offset: 3px; }
+  #msg { color: #8d877c; min-height: 1.5em; }
+</style>
+<img src="icons/on-128.png" width="96" height="96" alt="">
+<h1><small>as per my</small> LAST EMAIL</h1>
+<p>Hit the keys harder and your words get bigger. To hear how hard you hit them,
+this listens to the laptop mic while you write in Gmail. It only measures loudness. Nothing is recorded or sent anywhere, and the mic
+switches off a minute after you stop typing.</p>
+<button id="go">Allow the microphone</button>
+<p id="msg"></p>
+<script src="mic.js"></script>
+</html>
