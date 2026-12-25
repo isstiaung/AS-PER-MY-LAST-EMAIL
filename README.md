@@ -83,9 +83,9 @@ The numbers are at the top of [`extension/content.js`](extension/content.js). A 
 | Name | What it sets |
 | --- | --- |
 | `dead` | A word whose hardest hit scores up to this stays normal. Raise it if normal typing looks jumpy. |
-| `double` | How much harder a hit must be to double the word again. Lower it if you have to hit too hard. |
-| `max` | The largest size, as a multiple of normal text. |
-| `bold`, `red` | The scores where a word turns bold and starts turning red. |
+| `step` | How much harder a hit must be to move the word up one size. Lower it if you have to hit too hard. |
+| `sizes` | The sizes a word can take, as multiples of normal text. There are four, not a smooth range, so that two hits that felt the same come out the same. |
+| `bold`, `red` | The first size that is also bold, and the first that is also red. |
 | `shake` | The score of a single hit that shakes the compose box. |
 | `shout` | On other sites, the score of a hit that puts its word in capitals. |
 
