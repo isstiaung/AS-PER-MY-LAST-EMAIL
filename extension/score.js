@@ -58,10 +58,13 @@ export function createScorer(saved = {}) {
   const heldKey = {};
 
   // How much ordinary keystrokes vary, in dB, from the quieter half of them.
+  // Never taken as less than 3 dB: a very even typist's quieter half sits within
+  // a dB or so, but about one of their ordinary keys in five still lands 4 to
+  // 6 dB above the middle, and a smaller unit turned those into big words.
   const spread = () => {
     if (off.length < 20) return 3;
     const s = [...off].sort((x, y) => x - y);
-    return Math.min(4.5, Math.max(1.5, (s[s.length >> 1] - s[s.length >> 2]) / 0.674));
+    return Math.min(4.5, Math.max(3, (s[s.length >> 1] - s[s.length >> 2]) / 0.674));
   };
   const keyOffset = (code) => {
     const r = keys[code];

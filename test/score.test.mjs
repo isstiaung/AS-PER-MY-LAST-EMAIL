@@ -104,4 +104,15 @@ for (const [keys, share] of [[60, 0.7], [120, 0.7], [60, 1]]) {
   assert.equal(loudest([1, 2, 3], [0.1, 0.1, 0.1], 2, 2).db.toFixed(1), '-10.0', 'a window shorter than the stretch still reads');
 }
 
+// 8. A very even typist. Most keys sit within a dB of each other, but one in
+//    five lands 4 to 6 dB above the middle without being meant. Those must not
+//    count as hard (content.js starts sizing above a score of 2.2), and a hit
+//    that is meant, 12 dB up, still must.
+{
+  const even = (s, n) => { for (let i = 0; i < n; i++) s.score(letter(), bell() * 0.9 + (rand() < 0.2 ? 4 + rand() * 2 : 0)); };
+  const [stray, meant] = [6, 12].map((db) => typical(100, () => { const s = createScorer(); even(s, 300); return probe(s, 'KeyX', db); }));
+  assert.ok(stray < 2.2, `an even typist's stray 6 dB key is not a hard hit (scored ${stray.toFixed(2)})`);
+  assert.ok(meant > 3.5, `their deliberate 12 dB hit still is (scored ${meant.toFixed(2)})`);
+}
+
 console.log('scoring ok');
