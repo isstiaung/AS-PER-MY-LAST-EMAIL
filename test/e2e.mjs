@@ -173,6 +173,61 @@ try {
   assert.equal(r.text, `${typed}\nnew Xline`, 'editing keeps the text and the caret in the right place');
   assert.equal(r.notOneLetter + r.nested + r.unsized + r.belowBase + r.nbsp, 0, 'the markup is still clean after editing');
 
+  // 3b. Deleting big red text, or typing over it, must not bring its look back.
+  //     Chrome remembers how deleted text looked and wraps what is typed next in
+  //     it (<font color>, <span style="font-size">, <b>); that wrapper is not a
+  //     marked span, and every later line would inherit it. Each case starts
+  //     from a line as a hard word leaves it, and none may end with a wrapper.
+  const edit = await context.newPage();
+  await edit.goto(`http://localhost:${server.address().port}/`);
+  const RED = `font-size: ${BASE_PX * 5}px; font-weight: bold; color: rgb(217, 43, 28);`;
+  const FIRM = `font-size: ${(BASE_PX * 2.25).toFixed(1)}px; font-weight: bold;`;
+  const big = (word, look = RED) => [...word].map((c) => `<span data-apmle="" style="${look}">${c}</span>`).join('');
+  const start = (html) => edit.evaluate((html) => {
+    const ed = document.getElementById('ed');
+    ed.innerHTML = html;
+    ed.focus();
+    let last = ed;
+    while (last.lastChild) last = last.lastChild;
+    getSelection().collapse(last, last.length); // the caret at the very end
+  }, html);
+  const press = async (...keys) => { for (const k of keys) { await edit.keyboard.press(k); await edit.waitForTimeout(110); } };
+  const say3b = async (text) => { for (const ch of text) await press(ch === ' ' ? 'Space' : ch === '\n' ? 'Enter' : ch); await edit.waitForTimeout(400); };
+  const left = () => edit.evaluate(() => {
+    const ed = document.getElementById('ed');
+    return {
+      text: ed.innerText,
+      wrappers: ed.querySelectorAll('font, b, strong, span:not([data-apmle])').length,
+      empty: [...ed.querySelectorAll('[data-apmle]')].filter((s) => s.textContent.length !== 1).length,
+      html: ed.innerHTML,
+    };
+  });
+  const selectWord = ['Shift+ArrowLeft', 'Shift+ArrowLeft', 'Shift+ArrowLeft'];
+  for (const [name, html, keys, text, want] of [
+    ['select all and delete', `<div>${big('mad')}</div><div>${big('angry')}</div>`, ['ControlOrMeta+a', 'Backspace'], 'ab cd\nef gh', 'ab cd\nef gh'],
+    ['select all and delete, then a space first', `<div>${big('mad')}</div>`, ['ControlOrMeta+a', 'Backspace'], ' ab cd', ' ab cd'],
+    ['backspace a whole red word away', `<div>${big('mad')}</div>`, ['Backspace', 'Backspace', 'Backspace'], 'ab cd', 'ab cd'],
+    ['select a red word and delete it', `<div>hi ${big('mad')}</div>`, [...selectWord, 'Backspace'], 'ab cd', 'hi ab cd'],
+    ['type over a red word', `<div>hi ${big('mad')}</div>`, selectWord, 'ab cd', 'hi ab cd'],
+    ['type over everything', `<div>${big('mad')}</div><div>${big('angry')}</div>`, ['ControlOrMeta+a'], 'ab cd\nef', 'ab cd\nef'],
+    ['a bold word that is not red', `<div>${big('firm', FIRM)}</div>`, ['ControlOrMeta+a', 'Backspace'], 'ab cd', 'ab cd'],
+    ['Enter twice after a red word', `<div>hi ${big('mad')}</div>`, [], '\n\nab cd', 'hi mad\n\n\nab cd'], // a blank line reads back as two line ends
+  ]) {
+    await start(html);
+    await press(...keys);
+    await say3b(text);
+    const got = await left();
+    assert.equal(got.text.replace(/\u00a0/g, ' ').trimEnd(), want, `${name}: the text is what was typed`);
+    assert.equal(got.wrappers, 0, `${name}: the deleted text's look does not come back (${got.html})`);
+    assert.equal(got.empty, 0, `${name}: no empty marked span is left on a blank line (${got.html})`);
+  }
+  // The writer's own bold and colour is theirs: deleting and retyping keeps it.
+  await start('<div><b><font color="#ff0000">mine</font></b></div>');
+  await press('Backspace', 'Backspace', 'Backspace', 'Backspace');
+  await say3b('ab cd');
+  assert.equal(await edit.locator('#ed b').count() + await edit.locator('#ed font[color="#ff0000"]').count(), 2, 'formatting the writer chose is left alone');
+  await edit.close();
+
   // 4. Switched off: the mic is released, and typing right after a big letter stays normal.
   await worker.evaluate(() => chrome.storage.local.set({ on: false }));
   await page.waitForTimeout(300);
