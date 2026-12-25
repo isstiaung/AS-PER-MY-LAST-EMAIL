@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "AS PER MY LAST EMAIL",
+  "version": "0.1.0",
+  "description": "Hit the keys harder and your words get bigger. For when the email needs to know how you feel. Works in Gmail.",
+  "icons": { "16": "icons/on-16.png", "32": "icons/on-32.png", "48": "icons/on-48.png", "128": "icons/on-128.png" },
+  "permissions": ["offscreen", "storage"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "AS PER MY LAST EMAIL",
+    "default_icon": { "16": "icons/off-16.png", "32": "icons/off-32.png", "48": "icons/off-48.png" }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://mail.google.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

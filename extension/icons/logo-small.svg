@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Same idea with fewer, heavier strokes so it survives at 16 px. -->
+  <rect width="128" height="128" rx="26" fill="#d92b1c"/>
+  <rect x="12" y="28" width="104" height="72" rx="8" fill="#f4f1ea"/>
+  <polyline points="15,34 42,58 56,44 70,86 84,50 113,34"
+    fill="none" stroke="#161616" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>
