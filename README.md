@@ -87,7 +87,7 @@ If a mode misbehaves on a site, switch that site to **Off** and please [open an 
 
 ## Tuning
 
-The numbers are at the top of [`extension/content.js`](extension/content.js). A score is how far above your normal keystroke a hit was, measured in units of your own usual variation, so 0 is a typical key press. One unit is never less than 3 dB, so with the numbers as they are a word starts to grow when its hardest key is about 10 dB louder than your normal, and each further size needs about 5 dB more.
+The numbers are at the top of [`extension/content.js`](extension/content.js). A score is how far above your normal keystroke a hit was, measured in units of your own usual variation, so 0 is a typical key press. One unit is never less than 3 dB, so with the numbers as they are a word starts to grow when its hardest key is at least 10 dB louder than your normal, and each further size needs at least 4 dB more. If your own typing varies more than that, both numbers grow with it.
 
 | Name | What it sets |
 | --- | --- |

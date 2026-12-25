@@ -1,6 +1,6 @@
 {
   "name": "as-per-my-last-email",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Chrome extension for Gmail: hit the keys harder and your words get bigger",
   "license": "MIT",

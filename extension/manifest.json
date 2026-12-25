@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AS PER MY LAST EMAIL",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Hit the keys harder and your words get bigger, or go into CAPITALS. For when the email needs to know how you feel.",
   "icons": {
     "16": "icons/on-16.png",
