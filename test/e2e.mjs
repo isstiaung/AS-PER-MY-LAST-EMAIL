@@ -36,7 +36,7 @@ function clicksWav() {
   for (let i = 0; i < n; i++) x[i] = (rand() + rand() + rand() - 1.5) * 0.0005; // room noise
   for (let c = 0; c < n; c += rate / 50) {
     const loud = c / rate >= 5.5;
-    const amp = 3 * 10 ** ((-36 + (rand() * 4 - 2) + (loud ? 13 : 0)) / 20);
+    const amp = 3 * 10 ** ((-36 + (rand() * 4 - 2) + (loud ? 17 : 0)) / 20);
     for (let i = 0; i < rate * 0.005 && c + i < n; i++) {
       x[c + i] += amp * (rand() * 2 - 1) * Math.exp(-i / (rate * 0.001));
     }

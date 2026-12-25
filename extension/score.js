@@ -38,16 +38,26 @@ const PER_KEY = 30;  // remembered per key
 const WARMUP = 30;   // the first keystrokes all count, there is nothing to compare with yet
 // A hit scoring above LEARN is taken as deliberate and does not move "normal",
 // so a hard hit reads the same at the end of an angry paragraph as at its start.
+// LEARN is the score at which a word starts to grow (`dead` in content.js; keep
+// the two the same). It was lower once, and then the louder of a typist's
+// ordinary keys never counted either: "normal" sank towards their quietest
+// presses, and ordinary typing read as loud.
 // The exception is for when the whole setup really did get louder (laptop moved,
 // mic level changed). Then no keystroke is ordinary any more, so after RUN
 // keystrokes in a row without one scoring ORDINARY or less, every VALVE-th loud
 // hit counts after all, held down to LEARN. Normal catches up within a few
 // hundred keystrokes instead of never. A key that is always loud is caught up
 // with the same way, from its own hits.
-const LEARN = 1.5;
+const LEARN = 3.3;
 const ORDINARY = 0.5;
 const RUN = 8;
 const VALVE = 6;
+// Keys do differ, the ones by the microphone are louder, but only by a few dB.
+// A key is never taken to be further than this from the rest. Without the limit
+// a stretch where "normal" was wrong (the first keys ever typed were slammed)
+// taught some keys that they were 16 dB quiet, and from then on every ordinary
+// press of them read as a slam, which also stopped them from being corrected.
+const KEY_MAX = 4;
 
 export function createScorer(saved = {}) {
   const recent = saved.recent || []; // levels of ordinary keystrokes: their middle is "normal"
@@ -66,9 +76,10 @@ export function createScorer(saved = {}) {
     const s = [...off].sort((x, y) => x - y);
     return Math.min(4.5, Math.max(3, (s[s.length >> 1] - s[s.length >> 2]) / 0.674));
   };
+  const near = (db) => Math.max(-KEY_MAX, Math.min(KEY_MAX, db));
   const keyOffset = (code) => {
     const r = keys[code];
-    return r && r.length ? median(r) * r.length / (r.length + 4) : 0;
+    return r && r.length ? near(median(r) * r.length / (r.length + 4)) : 0;
   };
   const push = (list, value, max) => { list.push(value); if (list.length > max) list.shift(); };
 
@@ -88,11 +99,11 @@ export function createScorer(saved = {}) {
       if (score <= LEARN || recent.length < WARMUP) {
         push(recent, db, WINDOW);
         push(off, db - offset - normal, WINDOW);
-        push(k, db - normal, PER_KEY);
+        push(k, near(db - normal), PER_KEY);
       } else {
         if (run >= RUN && ++held % VALVE === 0) push(recent, normal + LEARN * unit, WINDOW);
         heldKey[code] = (heldKey[code] || 0) + 1;
-        if (heldKey[code] % VALVE === 0) push(k, offset + LEARN * unit, PER_KEY);
+        if (heldKey[code] % VALVE === 0) push(k, near(offset + LEARN * unit), PER_KEY);
       }
       return score;
     },

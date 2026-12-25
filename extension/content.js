@@ -18,13 +18,13 @@ globalThis.__apmle = true;
 // A score is how far above your normal keystroke a hit was, counted in units of
 // your own usual keystroke-to-keystroke variation. 0 is a typical key press.
 const CFG = {
-  dead: 2.2,    // a word whose hardest hit scores up to this stays at the normal size
+  dead: 3.3,    // a word whose hardest hit scores up to this stays at the normal size (LEARN in score.js is the same number)
   step: 1.6,    // every this much above `dead` moves the word up one size
   sizes: [1.5, 2.25, 3.4, 5], // the sizes, as multiples of the normal text size
   bold: 2,      // the first size that is also bold
   red: 3,       // the first size that is also red
-  shake: 4,     // score of a single hit that shakes the box you are typing in
-  shout: 3,     // caps and bold modes: score of a hit that puts its word in capitals
+  shake: 6.5,   // score of a single hit that shakes the box you are typing in (where red starts)
+  shout: 4,     // caps and bold modes: score of a hit that puts its word in capitals
 };
 const MARK = 'data-apmle';
 const HOST = location.hostname;
