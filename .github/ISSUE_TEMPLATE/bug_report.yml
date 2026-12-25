@@ -1,0 +1,49 @@
+name: Bug report
+description: Words came out wrong, or something broke while typing
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This is public. Don't paste real emails or addresses; describe what you typed, or make something up that shows the same problem.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem is it?
+      options:
+        - Hard hits don't change the words
+        - Normal typing changes the words
+        - Text, spacing or the caret went wrong while typing
+        - The microphone or the on/off switch
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Site and mode
+      description: The site you were typing on, and the mode picked in the toolbar panel
+      placeholder: Gmail, bigger letters
+    validations:
+      required: true
+  - type: input
+    id: keyboard
+    attributes:
+      label: Laptop and keyboard
+      description: The laptop model, and whether you were typing on its own keyboard or an external one
+      placeholder: MacBook Pro M3, built-in keyboard
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: The extension's version (on its card at chrome://extensions), your browser and your operating system
+      placeholder: 0.2.0, Chrome 143, macOS 27
+    validations:
+      required: true
