@@ -2,9 +2,10 @@
 // recording of key clicks into a fake microphone, types into an editable test
 // page, and checks what the extension did to the text.
 //
-// The recording is a quiet room with a click every 125 ms. For 5.5 seconds the
-// clicks are at a normal level, then for 2.5 seconds they are much louder, and
-// it repeats. So words typed during a loud stretch must come out big (or in
+// The recording is a quiet room with a click every 20 ms, so that whenever a
+// key is pressed there is a click close enough to count as its sound (the test
+// cannot line clicks up with key presses). For 5.5 seconds the clicks are at a
+// normal level, then for 2.5 seconds they are much louder, and it repeats. So words typed during a loud stretch must come out big (or in
 // capitals, depending on the site's mode), and the rest must be left alone.
 //
 // Two addresses for the same local server stand in for two sites with
@@ -33,11 +34,11 @@ function clicksWav() {
   };
   const x = new Float32Array(n);
   for (let i = 0; i < n; i++) x[i] = (rand() + rand() + rand() - 1.5) * 0.0005; // room noise
-  for (let c = 0; c < n; c += rate / 8) {
+  for (let c = 0; c < n; c += rate / 50) {
     const loud = c / rate >= 5.5;
     const amp = 3 * 10 ** ((-36 + (rand() * 4 - 2) + (loud ? 13 : 0)) / 20);
-    for (let i = 0; i < rate * 0.006 && c + i < n; i++) {
-      x[c + i] += amp * (rand() * 2 - 1) * Math.exp(-i / (rate * 0.0015));
+    for (let i = 0; i < rate * 0.005 && c + i < n; i++) {
+      x[c + i] += amp * (rand() * 2 - 1) * Math.exp(-i / (rate * 0.001));
     }
   }
   const wav = Buffer.alloc(44 + n * 2);
@@ -96,7 +97,7 @@ const context = await chromium.launchPersistentContext(path.join(tmp, 'profile')
 
 const report = () => page.evaluate((base) => {
   const ed = document.getElementById('ed');
-  const spans = [...ed.querySelectorAll('span[data-eq]')];
+  const spans = [...ed.querySelectorAll('span[data-apmle]')];
   const words = [];
   let run = null;
   for (const s of spans) {
@@ -108,7 +109,7 @@ const report = () => page.evaluate((base) => {
     letters: ed.innerText.replace(/\s/g, '').length,
     spans: spans.length,
     notOneLetter: spans.filter((s) => s.textContent.length !== 1).length,
-    nested: ed.querySelectorAll('span[data-eq] span[data-eq]').length,
+    nested: ed.querySelectorAll('span[data-apmle] span[data-apmle]').length,
     unsized: spans.filter((s) => !s.style.fontSize).length,
     belowBase: spans.filter((s) => parseFloat(s.style.fontSize) < base).length,
     words: words.map((w) => ({
@@ -177,7 +178,7 @@ try {
   const before = r.spans;
   await page.evaluate(() => {
     const z = document.createElement('span');
-    z.setAttribute('data-eq', '');
+    z.setAttribute('data-apmle', '');
     z.style.fontSize = '65px';
     z.id = 'z';
     z.textContent = 'Z';
@@ -224,7 +225,7 @@ try {
 
   await typeInto('#ce');
   checkCaps(await page.innerText('#ce'), 'editable box');
-  assert.equal(await page.locator('#ce b, #ce strong, #ce span[data-eq]').count(), 0, 'capitals mode adds no formatting');
+  assert.equal(await page.locator('#ce b, #ce strong, #ce span[data-apmle]').count(), 0, 'capitals mode adds no formatting');
 
   await page.goto(`${other}/quill`);
   await typeInto('.ql-editor');

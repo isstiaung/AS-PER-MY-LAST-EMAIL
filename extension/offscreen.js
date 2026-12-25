@@ -9,12 +9,12 @@ const IDLE_MS = 60_000;   // release the mic this long after the last keystroke
 
 // ---- what has been learned about this machine --------------------------
 let saved = {};
-try { saved = JSON.parse(localStorage.getItem('eq')) || {}; } catch {}
+try { saved = JSON.parse(localStorage.getItem('apmle') || localStorage.getItem('eq')) || {}; } catch {} // 'eq': the key's first name
 const recent = saved.recent || []; // levels of recent keystrokes → what "normal" is
 const keys = saved.keys || {};     // per key: how much louder/quieter it is than normal
 const lags = saved.lags || [];     // ms between keydown and its sound showing up
 const save = () => {
-  try { localStorage.setItem('eq', JSON.stringify({ recent, keys, lags })); } catch {}
+  try { localStorage.setItem('apmle', JSON.stringify({ recent, keys, lags })); localStorage.removeItem('eq'); } catch {}
 };
 
 const median = (a) => {

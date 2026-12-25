@@ -26,7 +26,7 @@ const CFG = {
   shake: 4,     // score of a single hit that shakes the box you are typing in
   shout: 3,     // caps and bold modes: score of a hit that puts its word in capitals
 };
-const MARK = 'data-eq';
+const MARK = 'data-apmle';
 const HOST = location.hostname;
 
 let on = false;

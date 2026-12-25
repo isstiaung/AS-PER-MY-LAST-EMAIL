@@ -1,3 +1,3 @@
-span[data-eq] {
+span[data-apmle] {
   transition: font-size .16s cubic-bezier(.2, 1.7, .4, 1), color .16s ease-out;
 }
