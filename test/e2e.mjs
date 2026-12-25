@@ -2,10 +2,14 @@
 // recording of key clicks into a fake microphone, types into an editable test
 // page, and checks what the extension did to the text.
 //
-// The recording is a quiet room with a click every 125 ms. For 9 seconds the
-// clicks are at a normal level, then for 3 seconds they are much louder, and it
-// repeats. So words typed during a loud stretch must come out big, and the rest
-// must stay plain text.
+// The recording is a quiet room with a click every 20 ms, so that whenever a
+// key is pressed there is a click close enough to count as its sound (the test
+// cannot line clicks up with key presses). For 5.5 seconds the clicks are at a
+// normal level, then for 2.5 seconds they are much louder, and it repeats. So words typed during a loud stretch must come out big (or in
+// capitals, depending on the site's mode), and the rest must be left alone.
+//
+// Two addresses for the same local server stand in for two sites with
+// different modes: localhost is in "size" mode, 127.0.0.1 in "caps" or "bold".
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -20,7 +24,7 @@ const BASE_PX = 13; // the test page's text size
 
 // ---- the fake microphone ------------------------------------------------
 function clicksWav() {
-  const rate = 48000, seconds = 12, n = rate * seconds;
+  const rate = 48000, seconds = 8, n = rate * seconds;
   let seed = 7;
   const rand = () => { // small deterministic generator, 0..1
     seed = (seed + 0x6d2b79f5) | 0;
@@ -30,11 +34,11 @@ function clicksWav() {
   };
   const x = new Float32Array(n);
   for (let i = 0; i < n; i++) x[i] = (rand() + rand() + rand() - 1.5) * 0.0005; // room noise
-  for (let c = 0; c < n; c += rate / 8) {
-    const loud = c / rate >= 9;
+  for (let c = 0; c < n; c += rate / 50) {
+    const loud = c / rate >= 5.5;
     const amp = 3 * 10 ** ((-36 + (rand() * 4 - 2) + (loud ? 13 : 0)) / 20);
-    for (let i = 0; i < rate * 0.006 && c + i < n; i++) {
-      x[c + i] += amp * (rand() * 2 - 1) * Math.exp(-i / (rate * 0.0015));
+    for (let i = 0; i < rate * 0.005 && c + i < n; i++) {
+      x[c + i] += amp * (rand() * 2 - 1) * Math.exp(-i / (rate * 0.001));
     }
   }
   const wav = Buffer.alloc(44 + n * 2);
@@ -51,17 +55,33 @@ function clicksWav() {
 const ext = path.join(tmp, 'extension');
 await cp(path.join(root, 'extension'), ext, { recursive: true });
 const manifest = JSON.parse(await readFile(path.join(ext, 'manifest.json'), 'utf8'));
-manifest.content_scripts[0].matches.push('http://localhost/*');
+manifest.content_scripts[0].matches.push('http://localhost/*', 'http://127.0.0.1/*');
 await writeFile(path.join(ext, 'manifest.json'), JSON.stringify(manifest));
 await writeFile(path.join(tmp, 'clicks.wav'), clicksWav());
 
 const PAGE = `<!doctype html><meta charset="utf-8"><title>test</title>
 <div id="ed" contenteditable="true" role="textbox" style="font:${BASE_PX}px Arial;padding:20px;min-height:200px;width:700px"><div><br></div></div>`;
+const BOXES = `<!doctype html><meta charset="utf-8"><title>boxes</title>
+<textarea id="ta" rows="4" cols="70"></textarea>
+<input id="in" type="text">
+<div id="ce" contenteditable="true" style="font:${BASE_PX}px Arial;padding:20px;min-height:80px;width:700px"><div><br></div></div>`;
+const QUILL = `<!doctype html><meta charset="utf-8"><title>quill</title>
+<link rel="stylesheet" href="/quill.css"><div id="q"></div>
+<script src="/quill.js"></script><script>window.quill = new Quill('#q', { theme: 'snow' });</script>`;
+const quillDist = path.join(root, 'node_modules', 'quill', 'dist');
+const routes = {
+  '/': ['text/html', PAGE],
+  '/boxes': ['text/html', BOXES],
+  '/quill': ['text/html', QUILL],
+  '/quill.js': ['text/javascript', await readFile(path.join(quillDist, 'quill.js'))],
+  '/quill.css': ['text/css', await readFile(path.join(quillDist, 'quill.snow.css'))],
+};
 const server = createServer((req, res) => {
-  res.writeHead(req.url === '/' ? 200 : 404, { 'content-type': 'text/html' });
-  res.end(req.url === '/' ? PAGE : '');
+  const [type, body] = routes[req.url] || ['text/plain', ''];
+  res.writeHead(routes[req.url] ? 200 : 404, { 'content-type': type });
+  res.end(body);
 });
-await new Promise((done) => server.listen(0, 'localhost', done));
+await new Promise((done) => server.listen(0, done)); // every local address
 
 const context = await chromium.launchPersistentContext(path.join(tmp, 'profile'), {
   channel: 'chromium',
@@ -77,7 +97,7 @@ const context = await chromium.launchPersistentContext(path.join(tmp, 'profile')
 
 const report = () => page.evaluate((base) => {
   const ed = document.getElementById('ed');
-  const spans = [...ed.querySelectorAll('span[data-eq]')];
+  const spans = [...ed.querySelectorAll('span[data-apmle]')];
   const words = [];
   let run = null;
   for (const s of spans) {
@@ -89,7 +109,7 @@ const report = () => page.evaluate((base) => {
     letters: ed.innerText.replace(/\s/g, '').length,
     spans: spans.length,
     notOneLetter: spans.filter((s) => s.textContent.length !== 1).length,
-    nested: ed.querySelectorAll('span[data-eq] span[data-eq]').length,
+    nested: ed.querySelectorAll('span[data-apmle] span[data-apmle]').length,
     unsized: spans.filter((s) => !s.style.fontSize).length,
     belowBase: spans.filter((s) => parseFloat(s.style.fontSize) < base).length,
     words: words.map((w) => ({
@@ -110,6 +130,7 @@ try {
   await mic.waitForFunction(() => document.getElementById('msg').textContent !== '');
   assert.match(await mic.textContent('#msg'), /^It is on/, 'the microphone page reports success');
   assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get('on')), { on: true });
+  await worker.evaluate(() => chrome.storage.local.set({ sites: { localhost: 'size', '127.0.0.1': 'caps' } }));
 
   // 2. Type for long enough to cross two loud stretches of the recording.
   page = await context.newPage();
@@ -157,7 +178,7 @@ try {
   const before = r.spans;
   await page.evaluate(() => {
     const z = document.createElement('span');
-    z.setAttribute('data-eq', '');
+    z.setAttribute('data-apmle', '');
     z.style.fontSize = '65px';
     z.id = 'z';
     z.textContent = 'Z';
@@ -170,6 +191,76 @@ try {
   assert.ok(r.text.endsWith('Zab c'), 'typing still works when off');
   assert.equal(await page.textContent('#z'), 'Z', 'text typed after a big letter does not join it');
   assert.equal(r.spans, before + 1, 'nothing new is sized while off');
+
+  // 5. Capitals mode, on the "other site". Words typed in a loud stretch are
+  //    retyped in capitals; every word is wholly one case; nothing else changes.
+  await worker.evaluate(() => chrome.storage.local.set({ on: true }));
+  const other = `http://127.0.0.1:${server.address().port}`;
+  const say = 'one two three four five six seven eight nine ten eleven twelve ok';
+  const typeInto = async (selector) => {
+    await page.click(selector);
+    for (const ch of say) {
+      await page.keyboard.press(ch === ' ' ? 'Space' : ch);
+      await page.waitForTimeout(200);
+    }
+    await page.waitForTimeout(400);
+  };
+  const checkCaps = (got, where) => {
+    const words = got.trim().split(/\s+/);
+    const shouted = words.filter((w) => w === w.toUpperCase());
+    console.log(`${where}:`, got.trim());
+    assert.equal(got.trim().toLowerCase(), say, `${where}: the words are the ones typed`);
+    assert.ok(words.every((w) => w === w.toUpperCase() || w === w.toLowerCase()), `${where}: no word is half in capitals`);
+    assert.ok(shouted.length >= 1, `${where}: a word typed in a loud stretch is in capitals`);
+    assert.ok(shouted.length < words.length, `${where}: words typed normally are left alone`);
+    return shouted;
+  };
+
+  await page.goto(`${other}/boxes`);
+  await typeInto('#ta');
+  checkCaps(await page.inputValue('#ta'), 'text area');
+
+  await typeInto('#in');
+  assert.equal(await page.inputValue('#in'), say, 'single-line inputs are never touched');
+
+  await typeInto('#ce');
+  checkCaps(await page.innerText('#ce'), 'editable box');
+  assert.equal(await page.locator('#ce b, #ce strong, #ce span[data-apmle]').count(), 0, 'capitals mode adds no formatting');
+
+  await page.goto(`${other}/quill`);
+  await typeInto('.ql-editor');
+  checkCaps(await page.evaluate(() => window.quill.getText()), 'Quill');
+
+  // 6. Bold mode: the same, and finished loud words are bold. Typing after
+  //    them is not.
+  await worker.evaluate(() => chrome.storage.local.set({ sites: { localhost: 'size', '127.0.0.1': 'bold' } }));
+  const checkBold = (shouted, bolded, where) => {
+    console.log(`${where}, bold:`, bolded.join(' | '));
+    assert.ok(bolded.length >= 1, `${where}: a loud word was made bold`);
+    assert.ok(bolded.every((b) => b.trim() && b.trim() === b.trim().toUpperCase() && shouted.includes(b.trim())),
+      `${where}: only whole words in capitals are bold`);
+  };
+
+  await page.goto(`${other}/boxes`);
+  await typeInto('#ce');
+  let shouted = checkCaps(await page.innerText('#ce'), 'editable box (bold mode)');
+  checkBold(shouted, await page.locator('#ce b, #ce strong').allInnerTexts(), 'editable box');
+
+  await page.goto(`${other}/quill`);
+  await typeInto('.ql-editor');
+  shouted = checkCaps(await page.evaluate(() => window.quill.getText()), 'Quill (bold mode)');
+  checkBold(shouted, await page.evaluate(() =>
+    window.quill.getContents().ops.filter((op) => op.attributes && op.attributes.bold).map((op) => op.insert)), 'Quill');
+
+  // 7. The popup opens without errors and its master switch works.
+  const popup = await context.newPage();
+  const popupErrors = [];
+  popup.on('pageerror', (err) => popupErrors.push(err.message));
+  await popup.goto(mic.url().replace('mic.html', 'popup.html'));
+  await popup.waitForSelector('#host:not(:empty)');
+  await popup.click('.switch');
+  assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get('on')), { on: false }, 'the popup switch turns it off');
+  assert.deepEqual(popupErrors, [], 'the popup has no script errors');
 
   console.log('ok');
 } finally {

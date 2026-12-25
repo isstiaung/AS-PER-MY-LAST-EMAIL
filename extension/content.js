@@ -1,8 +1,19 @@
-// AS PER MY LAST EMAIL. Runs inside Gmail. Each typed letter briefly gets its
-// own <span> while the listener works out how hard the key was hit. A word takes
-// the size of the hardest hit in it. Words typed normally are turned back into
-// plain text, so ordinary typing leaves the email untouched. The sizes are
-// ordinary inline formatting and are sent with the email.
+// AS PER MY LAST EMAIL. Runs in the page you are typing in and reacts to how
+// hard each key was hit (the hidden listener page works that out from the mic).
+// Each site has one of three modes, chosen from the toolbar popup:
+//
+//   size   Each typed letter briefly gets its own <span>. A word takes the size
+//          of the hardest hit in it; words typed normally go back to plain
+//          text. Real inline formatting, so it is sent with an email. Only for
+//          editors that keep formatting. This is the mode for Gmail.
+//   caps   A word with a hard hit is retyped in CAPITALS, through the browser's
+//          own text-insertion command so that editors which keep their own copy
+//          of the document (chat boxes, Slack, Notion) see ordinary typing.
+//   bold   The same, and once the word is finished it is also made bold.
+
+(() => {
+if (globalThis.__apmle) return; // already running here (injected again when a site is switched on)
+globalThis.__apmle = true;
 
 // A score is how far above your normal keystroke a hit was, counted in units of
 // your own usual keystroke-to-keystroke variation. 0 is a typical key press.
@@ -12,13 +23,34 @@ const CFG = {
   max: 5,       // largest word, as a multiple of the normal text size
   bold: 3,      // score where a word turns bold
   red: 3.6,     // score where a word starts turning red (fully red 1.5 later)
-  shake: 4,     // score of a single hit that shakes the compose box
+  shake: 4,     // score of a single hit that shakes the box you are typing in
+  shout: 3,     // caps and bold modes: score of a hit that puts its word in capitals
 };
-const MARK = 'data-eq';
+const MARK = 'data-apmle';
+const HOST = location.hostname;
 
 let on = false;
-chrome.storage.local.get({ on: false }).then((v) => { on = v.on; });
-chrome.storage.onChanged.addListener((changes) => { if (changes.on) on = changes.on.newValue; });
+let sites = {};
+const mode = () => (on ? sites[HOST] || (HOST === 'mail.google.com' ? 'size' : 'off') : 'off');
+chrome.storage.local.get({ on: false, sites: {} }).then((v) => { on = v.on; sites = v.sites; });
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.on) on = changes.on.newValue;
+  if (changes.sites) sites = changes.sites.newValue || {};
+  closeWord();
+  dropShout();
+});
+
+// How hard was this key hit? Answers 0 when it can't be told.
+function ask(key, done) {
+  try {
+    chrome.runtime.sendMessage({ to: 'bg', type: 'key', t: key.t, code: key.code }, (res) => {
+      done(chrome.runtime.lastError || !res || res.score == null ? 0 : res.score);
+    });
+  } catch {
+    on = false; // the extension was reloaded; this tab needs a refresh to reconnect
+    done(0);
+  }
+}
 
 // ---- loudness → letter -------------------------------------------------
 const INK = [34, 34, 34], RAGE = [217, 43, 28];
@@ -129,7 +161,7 @@ function isolate(ch) {
   return space ? null : el;
 }
 
-// ---- words -------------------------------------------------------------
+// ---- size mode: words ----------------------------------------------------
 // Letters typed one after another without a space are one word, and the whole
 // word takes the size of its hardest hit: one angry key is enough. Moving the
 // caret, clicking, pasting or leaving the box also ends the word.
@@ -151,37 +183,7 @@ function closeWord() {
   settle(w);
 }
 
-const KEEPS_WORD = new Set(['Backspace', 'Shift', 'CapsLock', 'Alt', 'Dead', 'Process']);
-addEventListener('mousedown', closeWord, true);
-addEventListener('focusout', closeWord, true);
-
-// ---- typing ------------------------------------------------------------
-let pending = null;
-
-addEventListener('keydown', (e) => {
-  pending = null;
-  if (e.metaKey || e.ctrlKey || (e.key.length !== 1 && !KEEPS_WORD.has(e.key))) closeWord();
-  if (e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.key.length !== 1) return;
-  if (!e.target.isContentEditable) return;
-  // When the key was actually pressed, on the clock the listener shares.
-  pending = { t: Date.now() - (performance.now() - e.timeStamp), code: e.code };
-}, true);
-
-addEventListener('input', (e) => {
-  const key = pending;
-  pending = null;
-  if (e.inputType !== 'insertText' && e.inputType !== 'deleteContentBackward') closeWord();
-  if (!key || e.isComposing || e.inputType !== 'insertText' || !e.data || e.data.length !== 1) return;
-
-  if (!on) {
-    // Switched off mid-email: still stop new text from growing inside a big letter.
-    const at = getSelection().focusNode;
-    if (at && at.parentElement && at.parentElement.hasAttribute(MARK)) {
-      try { const el = isolate(e.data); if (el) unwrap(el); } catch {}
-    }
-    return;
-  }
-
+function sizeInput(e, key) {
   const root = e.target.closest ? e.target.closest('[contenteditable="true"]') : null;
   let el = null;
   try { el = isolate(e.data); } catch (err) { console.warn('AS PER MY LAST EMAIL:', err); }
@@ -195,19 +197,173 @@ addEventListener('input', (e) => {
     if (w.max > CFG.dead) paint(el, w.max); // joins an already-loud word at its size
   }
 
-  try {
-    chrome.runtime.sendMessage({ to: 'bg', type: 'key', t: key.t, code: key.code }, (res) => {
-      const score = chrome.runtime.lastError || !res || res.score == null ? 0 : res.score;
-      if (w) {
-        w.waiting--;
-        if (score > w.max) w.max = score;
-        settle(w);
-      }
-      if (score > CFG.shake && root) shake(root.closest('[role="dialog"]') || root, score - CFG.shake);
-    });
-  } catch {
-    on = false; // the extension was reloaded; this tab needs a refresh to reconnect
-    if (w) w.waiting--;
-    closeWord();
+  ask(key, (score) => {
+    if (w) {
+      w.waiting--;
+      if (score > w.max) w.max = score;
+      settle(w);
+    }
+    if (score > CFG.shake && root) shake(root.closest('[role="dialog"]') || root, score - CFG.shake);
+  });
+}
+
+// Not in size mode (switched off, or changed, mid-email): still stop new text
+// from growing inside a big letter that is already there.
+function leaveBigLetter(e) {
+  const at = getSelection().focusNode;
+  if (at && at.parentElement && at.parentElement.hasAttribute(MARK)) {
+    try { const el = isolate(e.data); if (el) unwrap(el); } catch {}
   }
+}
+
+// ---- caps and bold modes --------------------------------------------------
+// The word being typed (`cur`) and the one just finished (`prev`) are tracked
+// as text. `prev` is kept only until its last keystroke has been measured;
+// `trail` is what has been typed after it since, so it can still be found.
+let cur = null;
+let prev = null;
+let busy = false; // true while this script is editing, so it ignores its own events
+
+const fieldOf = (t) =>
+  t instanceof HTMLTextAreaElement ? t
+  : t.isContentEditable ? t.closest('[contenteditable]:not([contenteditable="false"])') || t
+  : null;
+
+function dropShout() {
+  if (cur) cur.dead = true;
+  if (prev) prev.dead = true;
+  cur = prev = null;
+}
+
+// Select the word that ends `trail` characters before the caret, check it is
+// the text we think it is, run `edit` on it, and put the caret back.
+function withWord(field, text, trail, edit) {
+  const same = (a) => a.replace(/\u00a0/g, ' ').toUpperCase() === text.toUpperCase();
+  busy = true;
+  try {
+    if (field instanceof HTMLTextAreaElement) {
+      if (document.activeElement !== field || field.selectionStart !== field.selectionEnd) return false;
+      const end = field.selectionStart - trail;
+      const start = end - text.length;
+      if (start < 0 || !same(field.value.slice(start, end))) return false;
+      field.setSelectionRange(start, end);
+      const grew = edit();
+      const caret = end + grew + trail;
+      field.setSelectionRange(caret, caret);
+      return true;
+    }
+    const sel = getSelection();
+    if (!sel.rangeCount || !sel.isCollapsed || !field.contains(sel.focusNode)) return false;
+    for (let i = 0; i < trail; i++) sel.modify('move', 'backward', 'character');
+    for (let i = 0; i < text.length; i++) sel.modify('extend', 'backward', 'character');
+    const ok = same(sel.toString());
+    if (ok) edit();
+    sel.collapseToEnd();
+    for (let i = 0; i < trail; i++) sel.modify('move', 'forward', 'character');
+    return ok;
+  } finally {
+    busy = false;
+  }
+}
+
+function applyShout(w) {
+  if (!w.dead && w.loud) {
+    const upper = w.text.toUpperCase();
+    if (upper !== w.text) {
+      const done = withWord(w.field, w.text, w.trail.length, () => {
+        document.execCommand('insertText', false, upper);
+        return upper.length - w.text.length;
+      });
+      if (done) w.text = upper; else w.dead = true; // the text moved under us: leave it alone
+    }
+  }
+  // Bold waits until the word is finished and the next one has been started.
+  // By then the caret is outside the bold, so typing carries on as normal, and
+  // the space after the word has settled into an ordinary space.
+  const toBold = !w.dead && w.loud && w.closed && !w.bolded && w.field.isContentEditable && mode() === 'bold';
+  if (toBold && !w.waiting && /\s\S$/.test(w.trail)) {
+    w.bolded = true;
+    withWord(w.field, w.text, w.trail.length, () => document.execCommand('bold'));
+  }
+  if (prev === w && (w.dead || (!w.waiting && !(toBold && !w.bolded)))) prev = null;
+}
+const later = (w) => setTimeout(applyShout, 0, w);
+
+function shoutInput(e, key) {
+  const field = fieldOf(e.target);
+  if (!field) return;
+  const ch = e.data;
+  if (prev) {
+    if (prev.field === field && prev.trail.length < 24) { prev.trail += ch; later(prev); }
+    else { prev.dead = true; prev = null; }
+  }
+  if (cur && cur.field !== field) { cur.dead = true; cur = null; }
+
+  if (/\s/.test(ch)) { // the word is finished
+    if (cur) {
+      if (prev) prev.dead = true;
+      prev = cur;
+      cur = null;
+      prev.closed = true;
+      prev.trail = ch;
+      later(prev);
+    }
+    ask(key, (score) => { if (score > CFG.shake) shake(field, score - CFG.shake); });
+    return;
+  }
+
+  const w = cur ||= { field, text: '', trail: '', waiting: 0, loud: false, closed: false, dead: false, bolded: false };
+  w.text += ch;
+  w.waiting++;
+  if (w.loud) later(w); // a letter added to a word that is already shouting
+  ask(key, (score) => {
+    w.waiting--;
+    if (score > CFG.shout) w.loud = true;
+    if (score > CFG.shake) shake(field, score - CFG.shake);
+    later(w);
+  });
+}
+
+function shoutDelete() {
+  if (prev) { prev.dead = true; prev = null; }
+  if (!cur) return;
+  cur.text = cur.text.slice(0, -1);
+  if (!cur.text) { cur.dead = true; cur = null; }
+}
+
+// ---- typing ------------------------------------------------------------
+const KEEPS_WORD = new Set(['Backspace', 'Shift', 'CapsLock', 'Alt', 'Dead', 'Process']);
+const endWords = () => { if (!busy) { closeWord(); dropShout(); } };
+addEventListener('mousedown', endWords, true);
+addEventListener('focusout', endWords, true);
+
+let pending = null;
+
+addEventListener('keydown', (e) => {
+  pending = null;
+  if (e.metaKey || e.ctrlKey || (e.key.length !== 1 && !KEEPS_WORD.has(e.key))) endWords();
+  if (e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.key.length !== 1) return;
+  // Never single-line inputs: they hold passwords, usernames and codes.
+  if (!e.target.isContentEditable && !(e.target instanceof HTMLTextAreaElement)) return;
+  // When the key was actually pressed, on the clock the listener shares.
+  pending = { t: Date.now() - (performance.now() - e.timeStamp), code: e.code };
 }, true);
+
+addEventListener('input', (e) => {
+  if (busy) return;
+  const key = pending;
+  pending = null;
+  const typed = e.inputType === 'insertText' && !e.isComposing && !!e.data && e.data.length === 1;
+  if (e.inputType === 'deleteContentBackward') shoutDelete();
+  else if (!typed) endWords();
+  if (!key || !typed) return;
+
+  const m = mode();
+  if (m === 'size') {
+    if (e.target.isContentEditable) sizeInput(e, key);
+    return;
+  }
+  if (e.target.isContentEditable) leaveBigLetter(e);
+  if (m === 'caps' || m === 'bold') shoutInput(e, key);
+}, true);
+})();

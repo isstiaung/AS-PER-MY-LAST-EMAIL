@@ -1,6 +1,8 @@
 # AS PER MY LAST EMAIL
 
-A Chrome extension for Gmail. Hit the keys harder and your words get bigger.
+A Chrome extension. Hit the keys harder and your words get bigger in Gmail, or go into CAPITALS almost anywhere else.
+
+Jerry Seinfeld's complaint about the cordless phone was that [you can't slam it down](https://www.youtube.com/watch?v=caDNtCG1WsE). Email has had the same problem ever since. This is the fix.
 
 ![A draft email where "friday." is huge and red, "again" is large, and the rest is normal text](docs/demo.png)
 
@@ -13,12 +15,19 @@ A Chrome extension for Gmail. Hit the keys harder and your words get bigger.
 
 ## What it does
 
+In Gmail:
+
 - Type normally and nothing happens. The email stays plain text.
 - Hit a key hard and the whole word grows, up to five times the normal size. Harder still and it turns bold, then red.
 - A very hard hit shakes the compose box.
 - Nothing ever gets smaller than normal.
 
 The sizes are ordinary formatting in the email, so **the person you send it to sees them.** Turn the extension off for anything serious, or select the text and use Gmail's "Remove formatting".
+
+On other sites, once you switch one on:
+
+- A word you hit hard is retyped in CAPITALS as you type it.
+- Optionally the finished word is also made bold, where the editor has bold.
 
 ## Install
 
@@ -30,7 +39,31 @@ It is not on the Chrome Web Store. To load it yourself:
 4. On the page that opens, click **Allow the microphone**.
 5. Reload Gmail, start an email, and hit a key hard.
 
-The toolbar icon turns it on and off. It is red when listening and grey when not.
+The toolbar icon opens a small panel with the main switch. The icon is red when the extension is on and grey when it is off.
+
+## Other sites
+
+Gmail works out of the box. For any other site, open it, click the toolbar icon and pick a mode. Chrome asks you to allow the extension on that site; picking **Off** later gives that access back.
+
+| Mode | What a hard hit does | Use it for |
+| --- | --- | --- |
+| CAPITALS | The word is retyped in capitals | Message boxes and comment fields |
+| CAPITALS, then bold | The same, then the finished word is made bold | Editors that have bold |
+| Bigger letters | Real font sizes, bold and red | Editors that keep formatting, like email |
+
+What is known to work:
+
+| Where | Result | How it was checked |
+| --- | --- | --- |
+| Gmail message body | Bigger letters | Tried by hand |
+| Multi-line text boxes (`<textarea>`) | CAPITALS | Automated test |
+| Simple rich-text boxes | CAPITALS, bold, bigger letters | Automated test |
+| Editors built on Quill | CAPITALS, bold | Automated test against Quill 2 |
+| Slack, Notion, Google Chat and others | Not tried yet. CAPITALS is the mode most likely to work | |
+| Google Docs | Does not work. Docs draws its own text instead of using the page, so there is nothing to retype or resize | |
+| Single-line inputs | Never touched, on purpose: they hold passwords, usernames and codes | Automated test |
+
+If a mode misbehaves on a site, switch that site to **Off** and please [open an issue](../../issues) saying which site and mode.
 
 ## Good to know
 
@@ -39,7 +72,8 @@ The toolbar icon turns it on and off. It is red when listening and grey when not
 - **Loud rooms flatten it.** If talking or music is as loud as your typing, it can't tell how hard a key was hit, so words stay normal.
 - **Undo can act oddly.** The extension rearranges letters behind Gmail's back, so Cmd+Z may skip a step.
 - **Only tried on a MacBook Pro.** Other laptops and external keyboards may need the numbers below adjusted. On macOS, set the mic mode for Chrome to Standard; Voice Isolation may filter out key sounds.
-- **Gmail only**, and only the message body. Smart Compose and autocorrect have not been tested alongside it.
+- **In Gmail, only the message body.** Smart Compose and autocorrect have not been tested alongside it.
+- **The last word of a message is never made bold,** because bold is applied once the next word has been started.
 
 ## Tuning
 
@@ -52,6 +86,7 @@ The numbers are at the top of [`extension/content.js`](extension/content.js). A 
 | `max` | The largest size, as a multiple of normal text. |
 | `bold`, `red` | The scores where a word turns bold and starts turning red. |
 | `shake` | The score of a single hit that shakes the compose box. |
+| `shout` | On other sites, the score of a hit that puts its word in capitals. |
 
 After changing them, click the reload arrow on the extension's card at `chrome://extensions` and refresh Gmail.
 
@@ -62,13 +97,17 @@ After changing them, click the reload arrow on the extension's card at `chrome:/
 3. For each keystroke it takes the loudest moment around when that key's sound arrives, and compares it with how loud that key usually is and how you usually type.
 4. A word takes the size of its hardest hit. Words typed normally are turned back into plain text.
 
+In the capitals modes, step 1 only keeps track of the word being typed. When a hit is hard enough, the extension selects that word and types it again in capitals through the browser's own text-insertion command, so the editor sees ordinary typing.
+
 Noise suppression, echo cancellation and automatic gain are switched off for the mic, since all three hide exactly the difference being measured.
 
 ## Privacy
 
-- Runs only on `mail.google.com`. Asks for two permissions: `offscreen` (the hidden page that listens) and `storage` (whether it is on).
+- Runs on `mail.google.com`, and on any other site only after you pick a mode for it and accept Chrome's prompt. Picking Off removes it from that site and gives the access back.
+- Permissions: `offscreen` (the hidden page that listens), `storage` (the switch and each site's mode), `activeTab` (so the panel knows which site it is being opened on) and `scripting` (to run on the sites you switch on).
+- The script on the page tells the listener which key was pressed and when, so it can find the matching sound. Neither keeps what you type.
 - Audio never leaves the hidden page. It is reduced to loudness values as it arrives and never kept.
-- What it stores, on your computer only: whether it is on, how loud each key usually is, recent loudness values, and the sound delay. No text.
+- What it stores, on your computer only: whether it is on, each site's mode, how loud each key usually is, recent loudness values, and the sound delay. No text.
 - No network requests, analytics or remote code.
 
 ## Development
@@ -81,7 +120,7 @@ npx playwright install chromium
 npm test
 ```
 
-`npm test` loads the extension in headless Chromium, plays a synthetic recording of key clicks into a fake microphone, types into a test page and checks the result.
+`npm test` loads the extension in headless Chromium, plays a synthetic recording of key clicks into a fake microphone, types into local test pages (a rich-text box, a text area and a Quill editor) and checks the result. It takes about two minutes.
 
 ## Licence
 
