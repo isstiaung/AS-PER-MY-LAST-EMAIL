@@ -33,11 +33,18 @@ On other sites, once you switch one on:
 
 It is not on the Chrome Web Store. To load it yourself:
 
-1. Download this repository (Code → Download ZIP) and unzip it.
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and pick the `extension` folder.
-4. On the page that opens, click **Allow the microphone**.
-5. Reload Gmail, start an email, and hit a key hard.
+1. Download `as-per-my-last-email-<version>.zip` from the [latest release](https://github.com/isstiaung/AS-PER-MY-LAST-EMAIL/releases/latest).
+2. Unzip it in a folder you will keep, such as `~/Extensions`, not Downloads. Chrome loads the extension from that folder every time it starts.
+3. Open `chrome://extensions` and turn on **Developer mode**.
+4. Click **Load unpacked** and pick the unzipped `as-per-my-last-email` folder.
+5. On the page that opens, click **Allow the microphone**.
+6. Reload Gmail, start an email, and hit a key hard.
+
+Keep the folder where it is. If you move or rename it, Chrome treats it as a new extension: the sites you switched on and what it has learned about your typing start again. Deleting the folder removes the extension.
+
+To update, unzip the newer release over the same folder, then press the reload arrow on the extension's card in `chrome://extensions`.
+
+To run the code as it is on `main` instead, download this repository (Code → Download ZIP), unzip it, and pick its `extension` folder in step 4.
 
 The toolbar icon opens a small panel with the main switch. The icon is red when the extension is on and grey when it is off.
 
