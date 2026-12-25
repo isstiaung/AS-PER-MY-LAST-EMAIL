@@ -112,6 +112,7 @@ const report = () => page.evaluate((base) => {
     nested: ed.querySelectorAll('span[data-apmle] span[data-apmle]').length,
     unsized: spans.filter((s) => !s.style.fontSize).length,
     belowBase: spans.filter((s) => parseFloat(s.style.fontSize) < base).length,
+    offStep: spans.filter((s) => ![1.5, 2.25, 3.4, 5].some((x) => Math.abs(parseFloat(s.style.fontSize) - base * x) < 0.06)).length,
     words: words.map((w) => ({
       text: w.map((s) => s.textContent).join(''),
       sizes: [...new Set(w.map((s) => s.style.fontSize))],
@@ -153,6 +154,7 @@ try {
   assert.equal(r.nested, 0, 'marked spans are never nested');
   assert.equal(r.unsized, 0, 'no leftover unstyled spans once a word has ended');
   assert.equal(r.belowBase, 0, 'nothing is smaller than the normal text size');
+  assert.equal(r.offStep, 0, 'every sized letter is at one of the four sizes');
   assert.ok(r.words.length >= 1, 'at least one word was typed in a loud stretch and came out big');
   assert.ok(r.words.every((w) => w.sizes.length === 1), 'every letter of a big word has the same size');
   assert.ok(r.spans < r.letters * 0.6, `most letters stay plain text (${r.spans} of ${r.letters} were sized)`);

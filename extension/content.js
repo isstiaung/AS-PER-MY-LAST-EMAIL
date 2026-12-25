@@ -19,10 +19,10 @@ globalThis.__apmle = true;
 // your own usual keystroke-to-keystroke variation. 0 is a typical key press.
 const CFG = {
   dead: 1.8,    // a word whose hardest hit scores up to this stays at the normal size
-  double: 1.2,  // every this much above `dead` doubles the word
-  max: 5,       // largest word, as a multiple of the normal text size
-  bold: 3,      // score where a word turns bold
-  red: 3.6,     // score where a word starts turning red (fully red 1.5 later)
+  step: 1.2,    // every this much above `dead` moves the word up one size
+  sizes: [1.5, 2.25, 3.4, 5], // the sizes, as multiples of the normal text size
+  bold: 2,      // the first size that is also bold
+  red: 3,       // the first size that is also red
   shake: 4,     // score of a single hit that shakes the box you are typing in
   shout: 3,     // caps and bold modes: score of a hit that puts its word in capitals
 };
@@ -53,19 +53,18 @@ function ask(key, done) {
 }
 
 // ---- loudness → letter -------------------------------------------------
-const INK = [34, 34, 34], RAGE = [217, 43, 28];
+const RAGE = 'rgb(217, 43, 28)';
 
 function paint(el, score) {
   const root = el.closest('[contenteditable="true"]');
   if (!root) return;
   const base = parseFloat(getComputedStyle(root).fontSize) || 13;
-  const scale = Math.min(CFG.max, 2 ** ((score - CFG.dead) / CFG.double));
-  el.style.fontSize = (base * scale).toFixed(1) + 'px';
-  el.style.fontWeight = score > CFG.bold ? 'bold' : 'normal';
-  if (score > CFG.red) {
-    const k = Math.min(1, (score - CFG.red) / 1.5);
-    el.style.color = `rgb(${INK.map((v, i) => Math.round(v + (RAGE[i] - v) * k))})`;
-  }
+  // A few fixed sizes, not a smooth range: two hits that felt the same differ by
+  // a couple of dB, and on a smooth curve that showed as two different sizes.
+  const size = Math.max(1, Math.min(CFG.sizes.length, Math.ceil((score - CFG.dead) / CFG.step)));
+  el.style.fontSize = (base * CFG.sizes[size - 1]).toFixed(1) + 'px';
+  el.style.fontWeight = size >= CFG.bold ? 'bold' : 'normal';
+  if (size >= CFG.red) el.style.color = RAGE;
 }
 
 // Turn a letter's span back into plain text, keeping the caret where it was.
