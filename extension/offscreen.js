@@ -3,52 +3,31 @@
 // Nothing here uses setTimeout: hidden pages get their timers slowed down, so the
 // steady stream of audio messages is the clock instead.
 
+import { createScorer, loudest, median } from './score.js';
+
 const HALF = 22;          // ms either side of the expected impact to search for the peak
 const HIGHPASS = 120;     // Hz, cuts hum and desk rumble
 const IDLE_MS = 60_000;   // release the mic this long after the last keystroke
 
 // ---- what has been learned about this machine --------------------------
+const FORMAT = 2; // of the saved levels. Older ones were read from single blocks of audio and are dropped
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('apmle') || localStorage.getItem('eq')) || {}; } catch {} // 'eq': the key's first name
-const recent = saved.recent || []; // levels of recent keystrokes → what "normal" is
-const keys = saved.keys || {};     // per key: how much louder/quieter it is than normal
+const scorer = createScorer(saved.v === FORMAT ? saved : {}); // what a normal keystroke is, and each key's own level
 const lags = saved.lags || [];     // ms between keydown and its sound showing up
 const save = () => {
-  try { localStorage.setItem('apmle', JSON.stringify({ recent, keys, lags })); localStorage.removeItem('eq'); } catch {}
-};
-
-const median = (a) => {
-  if (!a.length) return 0;
-  const s = [...a].sort((x, y) => x - y);
-  return s[s.length >> 1];
-};
-// How much your ordinary keystrokes vary, in dB. Taken from the quieter half of
-// recent keystrokes so that deliberate hard hits do not stretch it.
-const spread = () => {
-  if (recent.length < 20) return 3;
-  const s = [...recent].sort((x, y) => x - y);
-  return Math.min(4.5, Math.max(1.5, (s[s.length >> 1] - s[s.length >> 2]) / 0.674));
-};
-const keyOffset = (code) => {
-  const r = keys[code];
-  return r && r.length ? median(r) * r.length / (r.length + 4) : 0;
+  try { localStorage.setItem('apmle', JSON.stringify({ v: FORMAT, ...scorer.state(), lags })); localStorage.removeItem('eq'); } catch {}
 };
 
 // ---- loudness history ---------------------------------------------------
-const ring = { t: [], db: [] };
+const ring = { t: [], e: [], db: [] }; // per ~2.7 ms block: time, energy, and the same in dB
 let clockOff = Infinity; // audio clock → Date.now()
 let heard = 0;           // time of the newest audio in the ring
 let lastKey = Date.now();
 const born = lastKey;
 let count = 0;
 
-function peak(from, to) {
-  let best = null;
-  for (let i = ring.t.length - 1; i >= 0 && ring.t[i] >= from; i--) {
-    if (ring.t[i] <= to && (!best || ring.db[i] > best.db)) best = { db: ring.db[i], t: ring.t[i] };
-  }
-  return best;
-}
+const peak = (from, to) => loudest(ring.t, ring.e, from, to);
 
 // Typical level in the 120 ms leading up to `to`: the room, not the keystroke.
 function ambient(to) {
@@ -71,15 +50,7 @@ function measure(code, t) {
   // and learn nothing from it.
   if (m.db - ambient(from) < 3) return 0;
 
-  const offset = keyOffset(code);
-  const normal = recent.length ? median(recent) : m.db - offset;
-  const score = (m.db - offset - normal) / spread();
-
-  recent.push(m.db - offset);
-  if (recent.length > 150) recent.shift();
-  const k = (keys[code] ||= []);
-  k.push(m.db - normal);
-  if (k.length > 30) k.shift();
+  const score = scorer.score(code, m.db);
   if (++count % 25 === 0) save();
   return score;
 }
@@ -89,7 +60,7 @@ const downs = [];
 function learnLag(t) {
   if (downs.some((d) => d !== t && Math.abs(d - t) < 170)) return;
   const m = peak(t - 50, t + 100);
-  if (!m || m.db < median(ring.db) + 12) return;
+  if (!m || m.db < median(ring.db) + 10) return;
   lags.push(m.t - t);
   if (lags.length > 25) lags.shift();
 }
@@ -105,9 +76,10 @@ function onAudio({ data }) {
   clockOff = Math.min(clockOff + 0.002, arrived - (data.t + n * data.dt) * 1000);
   for (let i = 0; i < n; i++) {
     ring.t.push((data.t + (i + 0.5) * data.dt) * 1000 + clockOff);
+    ring.e.push(data.e[i]);
     ring.db.push(10 * Math.log10(data.e[i] + 1e-12));
   }
-  if (ring.t.length > 1200) { ring.t.splice(0, 400); ring.db.splice(0, 400); }
+  if (ring.t.length > 1200) { ring.t.splice(0, 400); ring.e.splice(0, 400); ring.db.splice(0, 400); }
   heard = ring.t[ring.t.length - 1];
 
   if (waiting.length) {

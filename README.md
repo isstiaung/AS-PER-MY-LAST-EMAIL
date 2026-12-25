@@ -68,6 +68,7 @@ If a mode misbehaves on a site, switch that site to **Off** and please [open an 
 ## Good to know
 
 - **It learns as you go.** The first few dozen keystrokes teach it what your normal typing sounds like, how loud each key is on your laptop, and how long the sound takes to arrive. It remembers these between sessions.
+- **Hard hits don't move its idea of normal.** It learns from your ordinary typing, so a hard hit reads the same at the end of an angry paragraph as at the start. If you hammer every key for several paragraphs, that slowly becomes your normal. If everything comes out big after you move the laptop or change the mic level, keep typing: it catches up within a few hundred keystrokes.
 - **It uses the laptop's own mic,** even when headphones are connected, because that is the one next to the keys.
 - **Loud rooms flatten it.** If talking or music is as loud as your typing, it can't tell how hard a key was hit, so words stay normal.
 - **Undo can act oddly.** The extension rearranges letters behind Gmail's back, so Cmd+Z may skip a step.
@@ -94,7 +95,7 @@ After changing them, click the reload arrow on the extension's card at `chrome:/
 
 1. A script in the Gmail tab notes the moment each key goes down and gives the new letter its own `<span>`.
 2. A hidden extension page listens to the mic and keeps the last couple of seconds of loudness, one value every 3 ms or so.
-3. For each keystroke it takes the loudest moment around when that key's sound arrives, and compares it with how loud that key usually is and how you usually type.
+3. For each keystroke it takes the loudest hundredth of a second around when that key's sound arrives, and compares it with how loud that key usually is and how you usually type.
 4. A word takes the size of its hardest hit. Words typed normally are turned back into plain text.
 
 In the capitals modes, step 1 only keeps track of the word being typed. When a hit is hard enough, the extension selects that word and types it again in capitals through the browser's own text-insertion command, so the editor sees ordinary typing.
@@ -120,7 +121,7 @@ npx playwright install chromium
 npm test
 ```
 
-`npm test` loads the extension in headless Chromium, plays a synthetic recording of key clicks into a fake microphone, types into local test pages (a rich-text box, a text area and a Quill editor) and checks the result. It takes about two minutes.
+`npm test` loads the extension in headless Chromium, plays a synthetic recording of key clicks into a fake microphone, types into local test pages (a rich-text box, a text area and a Quill editor) and checks the result. Before that it runs the scoring arithmetic in [`extension/score.js`](extension/score.js) on made-up typing, with no browser. It takes about two minutes.
 
 ## Licence
 
