@@ -10,6 +10,9 @@
 //          own text-insertion command so that editors which keep their own copy
 //          of the document (chat boxes, Slack, Notion) see ordinary typing.
 //   bold   The same, and once the word is finished it is also made bold.
+//   boldcaps  The same as caps, but in capitals made of bold look-alike letters.
+//          They are separate characters, not formatting, so they stay bold
+//          wherever text is plain (X, chat boxes without bold).
 
 (() => {
 if (globalThis.__apmle) return; // already running here (injected again when a site is switched on)
@@ -286,10 +289,27 @@ function dropShout() {
   cur = prev = null;
 }
 
+// Bold look-alike letters and digits (Unicode's "mathematical sans-serif bold").
+// Each is one character to the reader but two units in a JavaScript string.
+const HEAVY = { A: 0x1d5d4, a: 0x1d5ee, 0: 0x1d7ec };
+const heavy = (s) => s.replace(/[A-Za-z0-9]/g, (c) => {
+  const n = c.charCodeAt(0);
+  return String.fromCodePoint(n < 58 ? HEAVY[0] + n - 48 : n < 91 ? HEAVY.A + n - 65 : HEAVY.a + n - 97);
+});
+const light = (s) => s.replace(/[\u{1d5d4}-\u{1d607}\u{1d7ec}-\u{1d7f5}]/gu, (c) => {
+  const p = c.codePointAt(0);
+  return String.fromCharCode(p >= HEAVY[0] ? 48 + p - HEAVY[0] : p >= HEAVY.a ? 97 + p - HEAVY.a : 65 + p - HEAVY.A);
+});
+// What a shouted word should read: capitals, in bold letters if the site's mode says so.
+const shouted = (text) => {
+  const upper = light(text).toUpperCase();
+  return mode() === 'boldcaps' ? heavy(upper) : upper;
+};
+
 // Select the word that ends `trail` characters before the caret, check it is
 // the text we think it is, run `edit` on it, and put the caret back.
 function withWord(field, text, trail, edit) {
-  const same = (a) => a.replace(/\u00a0/g, ' ').toUpperCase() === text.toUpperCase();
+  const same = (a) => light(a).replace(/\u00a0/g, ' ').toUpperCase() === light(text).toUpperCase();
   busy = true;
   try {
     if (field instanceof HTMLTextAreaElement) {
@@ -306,7 +326,7 @@ function withWord(field, text, trail, edit) {
     const sel = getSelection();
     if (!sel.rangeCount || !sel.isCollapsed || !field.contains(sel.focusNode)) return false;
     for (let i = 0; i < trail; i++) sel.modify('move', 'backward', 'character');
-    for (let i = 0; i < text.length; i++) sel.modify('extend', 'backward', 'character');
+    for (let i = [...text].length; i > 0; i--) sel.modify('extend', 'backward', 'character'); // by character, not by string unit
     const ok = same(sel.toString());
     if (ok) edit();
     sel.collapseToEnd();
@@ -319,7 +339,7 @@ function withWord(field, text, trail, edit) {
 
 function applyShout(w) {
   if (!w.dead && w.loud) {
-    const upper = w.text.toUpperCase();
+    const upper = shouted(w.text);
     if (upper !== w.text) {
       const done = withWord(w.field, w.text, w.trail.length, () => {
         document.execCommand('insertText', false, upper);
@@ -378,7 +398,7 @@ function shoutInput(e, key) {
 function shoutDelete() {
   if (prev) { prev.dead = true; prev = null; }
   if (!cur) return;
-  cur.text = cur.text.slice(0, -1);
+  cur.text = [...cur.text].slice(0, -1).join(''); // one character, which a bold letter is
   if (!cur.text) { cur.dead = true; cur = null; }
 }
 
@@ -416,6 +436,6 @@ addEventListener('input', (e) => {
     return;
   }
   if (e.target.isContentEditable) leaveBigLetter(e);
-  if (m === 'caps' || m === 'bold') shoutInput(e, key);
+  if (m === 'caps' || m === 'bold' || m === 'boldcaps') shoutInput(e, key);
 }, true);
 })();

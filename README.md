@@ -28,6 +28,7 @@ On other sites, once you switch one on:
 
 - A word you hit hard is retyped in CAPITALS as you type it.
 - Optionally the finished word is also made bold, where the editor has bold.
+- Or the word is retyped in bold-looking capitals. These are special characters, not formatting, so they stay bold wherever text is plain. The cost: screen readers read them badly or not at all, search does not find the word, and X counts each letter as two towards its limit.
 
 ## Install
 
@@ -56,6 +57,7 @@ Gmail works out of the box. For any other site, open it, click the toolbar icon 
 | --- | --- | --- |
 | CAPITALS | The word is retyped in capitals | Message boxes and comment fields |
 | CAPITALS, then bold | The same, then the finished word is made bold | Editors that have bold |
+| Bold-looking CAPITALS | The word is retyped in capitals made of bold look-alike letters, like 𝗙𝗥𝗜𝗗𝗔𝗬 | Sites with no bold of their own, such as X |
 | Bigger letters | Real font sizes, bold and red | Editors that keep formatting, like email |
 
 What is known to work:
@@ -68,7 +70,7 @@ What is known to work:
 | Editors built on Quill | CAPITALS, bold | Automated test against Quill 2 |
 | Google Chat in its own tab (`chat.google.com`) | CAPITALS, then bold | Tried by hand |
 | Notion | CAPITALS, bold. Bigger letters does not stick: a letter flashes big and Notion puts it back, because Notion redraws its own text and has no font sizes | Tried by hand |
-| X (`x.com`), the post box | CAPITALS | Tried by hand |
+| X (`x.com`), the post box | CAPITALS, Bold-looking CAPITALS | Tried by hand |
 | Slack and others | Not tried yet. CAPITALS is the mode most likely to work | |
 | Google Docs | Does not work. Docs draws its own text instead of using the page, so there is nothing to retype or resize | |
 | Single-line inputs | Never touched, on purpose: they hold passwords, usernames and codes | Automated test |
