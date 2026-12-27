@@ -70,7 +70,7 @@ What is known to work:
 | Editors built on Quill | CAPITALS, bold | Automated test against Quill 2 |
 | Google Chat in its own tab (`chat.google.com`) | CAPITALS, then bold | Tried by hand |
 | Notion | CAPITALS, bold. Bigger letters does not stick: a letter flashes big and Notion puts it back, because Notion redraws its own text and has no font sizes | Tried by hand |
-| X (`x.com`), the post box | CAPITALS | Tried by hand |
+| X (`x.com`), the post box | CAPITALS, Bold-looking CAPITALS | Tried by hand |
 | Slack and others | Not tried yet. CAPITALS is the mode most likely to work | |
 | Google Docs | Does not work. Docs draws its own text instead of using the page, so there is nothing to retype or resize | |
 | Single-line inputs | Never touched, on purpose: they hold passwords, usernames and codes | Automated test |
