@@ -4,9 +4,9 @@ A Chrome extension. Hit the keys harder and your words get bigger in Gmail, or g
 
 Jerry Seinfeld's complaint about the cordless phone was that [you can't slam it down](https://www.youtube.com/watch?v=caDNtCG1WsE). Email has had the same problem ever since. This is the fix.
 
-![A draft email where "friday." is huge and red, "again" is large, and the rest is normal text](docs/demo.png)
+https://github.com/user-attachments/assets/afcf8e2e-6ae3-4e51-a481-ad6cc624d385
 
-*An illustration with invented text, drawn with the same sizes and colours the extension applies.*
+*The extension at work on a made-up mail page: an email typed with harder and harder hits, where the words come out bigger, then bold, then red, and the window shakes. Then a chat box, where a hard hit puts a word in bold capitals. The names and addresses are invented. 48 seconds, no sound.*
 
 > **It uses your microphone, and only to measure how loud each keystroke is.**
 > No audio and no text is recorded, stored or sent anywhere. The extension
@@ -68,6 +68,7 @@ What is known to work:
 | Editors built on Quill | CAPITALS, bold | Automated test against Quill 2 |
 | Google Chat in its own tab (`chat.google.com`) | CAPITALS, then bold | Tried by hand |
 | Notion | CAPITALS, bold. Bigger letters does not stick: a letter flashes big and Notion puts it back, because Notion redraws its own text and has no font sizes | Tried by hand |
+| X (`x.com`), the post box | CAPITALS | Tried by hand |
 | Slack and others | Not tried yet. CAPITALS is the mode most likely to work | |
 | Google Docs | Does not work. Docs draws its own text instead of using the page, so there is nothing to retype or resize | |
 | Single-line inputs | Never touched, on purpose: they hold passwords, usernames and codes | Automated test |
