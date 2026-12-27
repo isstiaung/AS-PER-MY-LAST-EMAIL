@@ -309,6 +309,33 @@ try {
   checkBold(shouted, await page.evaluate(() =>
     window.quill.getContents().ops.filter((op) => op.attributes && op.attributes.bold).map((op) => op.insert)), 'Quill');
 
+  // 6b. Bold-looking capitals: a loud word is retyped in capitals made of bold
+  //     look-alike letters (separate characters, each two units long in a
+  //     string). Every word is wholly plain or wholly in them, the words are
+  //     still the ones typed, and no formatting is added.
+  await worker.evaluate(() => chrome.storage.local.set({ sites: { localhost: 'size', '127.0.0.1': 'boldcaps' } }));
+  const unbold = (t) => t.replace(/[\u{1d5d4}-\u{1d5ed}]/gu, (c) => String.fromCharCode(97 + c.codePointAt(0) - 0x1d5d4));
+  const checkBoldCaps = (got, where) => {
+    const words = got.trim().split(/\s+/);
+    const heavy = words.filter((w) => /^[\u{1d5d4}-\u{1d5ed}]+$/u.test(w));
+    console.log(`${where}:`, got.trim());
+    assert.equal(unbold(got.trim()), say, `${where}: the words are the ones typed`);
+    assert.ok(words.every((w) => heavy.includes(w) || /^[a-z]+$/.test(w)), `${where}: every word is wholly plain or wholly in bold capitals`);
+    assert.ok(heavy.length >= 1, `${where}: a word typed in a loud stretch is in bold capitals`);
+    assert.ok(heavy.length < words.length, `${where}: words typed normally are left alone`);
+  };
+  await page.goto(`${other}/boxes`);
+  await typeInto('#ta');
+  checkBoldCaps(await page.inputValue('#ta'), 'text area (bold capitals)');
+  await typeInto('#in');
+  assert.equal(await page.inputValue('#in'), say, 'single-line inputs are never touched in this mode either');
+  await typeInto('#ce');
+  checkBoldCaps(await page.innerText('#ce'), 'editable box (bold capitals)');
+  assert.equal(await page.locator('#ce b, #ce strong, #ce span[data-apmle]').count(), 0, 'bold capitals mode adds no formatting');
+  await page.goto(`${other}/quill`);
+  await typeInto('.ql-editor');
+  checkBoldCaps(await page.evaluate(() => window.quill.getText()), 'Quill (bold capitals)');
+
   // 7. The popup opens without errors and its master switch works.
   const popup = await context.newPage();
   const popupErrors = [];
